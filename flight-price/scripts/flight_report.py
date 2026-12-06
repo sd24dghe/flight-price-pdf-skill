@@ -9,6 +9,8 @@ from datetime import datetime
 from pathlib import Path
 from typing import Any, Iterable
 
+from airline_profiles import airline_label, airline_profile, comfort_label, profile_codes
+
 try:  # optional legacy-report deps; run_flight_pdf.py needs none of these
     from docx import Document
     from docx.enum.table import WD_TABLE_ALIGNMENT
@@ -60,6 +62,7 @@ COLUMNS = [
     ("outbound_route", "去程路线"),
     ("depart_time", "去程出发"),
     ("outbound_duration", "去程时长"),
+    ("comfort", "舒适度"),
     ("return_flights", "返程航班"),
     ("aircraft", "机型"),
     ("notes", "备注"),
@@ -183,6 +186,10 @@ def collect_candidates(data: dict[str, Any]) -> list[dict[str, Any]]:
             "outbound_route": route,
             "depart_time": item.get("depart_time") or "",
             "outbound_duration": minutes_to_text(item.get("total_duration_min")),
+            "comfort": comfort_label({
+                "stops": stops,
+                "dur": item.get("total_duration_min") or 0,
+            }),
             "stops": stops,
             "return_flights": " / ".join(filter(None, return_numbers)),
             "aircraft": aircraft,
@@ -395,7 +402,7 @@ def populate_sheet(
 
     sheet.freeze_panes = f"A{header_row + 1}"
     sheet.auto_filter.ref = f"A{header_row}:{get_column_letter(len(COLUMNS))}{header_row + max(len(rows), 1)}"
-    widths = [7, 10, 10, 13, 13, 8, 12, 8, 14, 10, 20, 28, 32, 8, 22, 24, 18, 12, 22, 24, 20]
+    widths = [7, 10, 10, 13, 13, 8, 12, 8, 14, 10, 20, 28, 32, 8, 22, 24, 18, 12, 14, 22, 24, 20]
     for index, width in enumerate(widths, start=1):
         sheet.column_dimensions[get_column_letter(index)].width = width
     sheet.sheet_view.showGridLines = False
@@ -538,8 +545,8 @@ def write_pdf(
         summary_lines.append(
             f"<b>{row['rank']}.</b> {row['currency']} {row['price']:,.0f} | "
             f"{row['date']} -> {row['return_date'] or '单程'} | "
-            f"{row['airline']} {row['outbound_flights']} | "
-            f"{transfer_text}"
+            f"{airline_label(str(row['airline']))} {row['outbound_flights']} | "
+            f"{transfer_text} | {row['comfort']}"
         )
     summary_lines.append(f"<b>比价提示：</b>{build_pdf_advice(rows)}")
     summary_lines.append(
@@ -575,7 +582,7 @@ def write_pdf(
         spaceAfter=1.5 * mm,
     )))
 
-    headers = ["排名", "去程", "回程", "票价 / 口径", "中转", "行李", "退改", "出票方", "航班", "路线", "机型", "备注"]
+    headers = ["排名", "去程", "回程", "票价 / 口径", "中转", "行李", "退改", "出票方", "航班", "路线", "机型", "舒适度", "备注"]
     table_rows: list[list[Paragraph]] = [
         [paragraph(f"<b>{header}</b>", small_style) for header in headers]
     ]
@@ -594,13 +601,14 @@ def write_pdf(
                 paragraph(str(row["outbound_flights"]), small_style),
                 paragraph(str(row["outbound_route"]), small_style),
                 paragraph(str(row["aircraft"] or "-"), small_style),
+                paragraph(str(row["comfort"] or "-"), small_style),
                 paragraph(str(row["notes"] or "-"), small_style),
             ]
         )
 
     table = Table(
         table_rows,
-        colWidths=[8 * mm, 20 * mm, 20 * mm, 26 * mm, 9 * mm, 18 * mm, 27 * mm, 29 * mm, 40 * mm, 25 * mm, 23 * mm, 18 * mm],
+        colWidths=[8 * mm, 20 * mm, 20 * mm, 26 * mm, 9 * mm, 18 * mm, 27 * mm, 29 * mm, 40 * mm, 23 * mm, 20 * mm, 15 * mm, 12 * mm],
         repeatRows=1,
         hAlign="LEFT",
     )
@@ -619,6 +627,62 @@ def write_pdf(
             ]
         )
     )
+    airline_rows: list[list[Paragraph]] = [
+        [paragraph(f"<b>{header}</b>", small_style) for header in ("航司", "类型", "主要枢纽", "联盟", "简介与行李提示")]
+    ]
+    for code in profile_codes(top_rows):
+        profile = airline_profile(code)
+        if not profile:
+            continue
+        airline_rows.append(
+            [
+                paragraph(f"<b>{profile['name']}</b> {code}", small_style),
+                paragraph(profile["kind"], small_style),
+                paragraph(profile["hub"], small_style),
+                paragraph(profile["alliance"], small_style),
+                paragraph(profile["note"], small_style),
+            ]
+        )
+    if len(airline_rows) > 1:
+        airline_table = Table(
+            airline_rows,
+            colWidths=[36 * mm, 16 * mm, 28 * mm, 20 * mm, 169 * mm],
+            repeatRows=1,
+            hAlign="LEFT",
+        )
+        airline_table.setStyle(
+            TableStyle(
+                [
+                    ("BACKGROUND", (0, 0), (-1, 0), colors.HexColor("#17324D")),
+                    ("TEXTCOLOR", (0, 0), (-1, 0), colors.white),
+                    ("VALIGN", (0, 0), (-1, -1), "MIDDLE"),
+                    ("GRID", (0, 0), (-1, -1), 0.35, colors.HexColor("#D8E0E8")),
+                    ("ROWBACKGROUNDS", (0, 1), (-1, -1), [colors.white, colors.HexColor("#F6F8FA")]),
+                    ("TOPPADDING", (0, 0), (-1, -1), 3),
+                    ("BOTTOMPADDING", (0, 0), (-1, -1), 3),
+                ]
+            )
+        )
+        story += [
+            Spacer(1, 3 * mm),
+            paragraph("航司简介", ParagraphStyle(
+                "FlightAirlineSection",
+                parent=styles["Heading2"],
+                fontName=bold_font,
+                fontSize=11.5,
+                leading=16,
+                textColor=colors.HexColor("#17324D"),
+                spaceBefore=0,
+                spaceAfter=1.5 * mm,
+            )),
+            airline_table,
+            Spacer(1, 2 * mm),
+            paragraph(
+                "航司简介为固定背景资料；舒适度为行程结构提示（经停次数、去程总时长），不代表座椅、餐食或舱位服务评级。",
+                small_style,
+            ),
+        ]
+
     story += [
         table,
         Spacer(1, 3 * mm),
@@ -711,7 +775,7 @@ def write_docx(
         paragraph.add_run(
             f"第 {row['rank']} 名：{row['currency']} {row['price']:,.0f}，"
             f"{row['date']} -> {row['return_date'] or '单程'}，"
-            f"{row['airline']} {row['outbound_flights']}"
+            f"{airline_label(str(row['airline']))} {row['outbound_flights']}"
         ).bold = True
     document.add_paragraph(f"比价提示：{build_pdf_advice(rows)}", style="List Bullet")
 
@@ -736,6 +800,7 @@ def write_docx(
         ("outbound_route", "路线"),
         ("return_flights", "返程航班"),
         ("aircraft", "机型"),
+        ("comfort", "舒适度"),
     ]
     table = document.add_table(rows=1, cols=len(visible_columns))
     table.alignment = WD_TABLE_ALIGNMENT.CENTER
@@ -776,6 +841,34 @@ def write_docx(
         "完整字段和全部候选行见配套 XLSX。",
         style="List Bullet",
     )
+    document.add_paragraph()
+    airline_heading = document.add_paragraph()
+    airline_run = airline_heading.add_run("航司简介")
+    airline_run.bold = True
+    airline_run.font.size = Pt(11)
+    airline_table = document.add_table(rows=1, cols=5)
+    airline_table.style = "Table Grid"
+    for index, label in enumerate(("航司", "类型", "主要枢纽", "联盟", "简介与行李提示")):
+        cell = airline_table.rows[0].cells[index]
+        cell.text = label
+        shade_cell(cell, "17324D")
+        for run in cell.paragraphs[0].runs:
+            run.bold = True
+            run.font.color.rgb = RGBColor(0xFF, 0xFF, 0xFF)
+    for code in profile_codes(rows[:top]):
+        profile = airline_profile(code)
+        if not profile:
+            continue
+        cells = airline_table.add_row().cells
+        cells[0].text = f"{profile['name']} {code}"
+        cells[1].text = profile["kind"]
+        cells[2].text = profile["hub"]
+        cells[3].text = profile["alliance"]
+        cells[4].text = profile["note"]
+    document.add_paragraph(
+        "航司简介为固定背景资料；舒适度为行程结构提示（经停次数、去程总时长），不代表座椅、餐食或舱位服务评级。",
+        style="List Bullet",
+    )
 
     document.save(path)
 
@@ -814,7 +907,7 @@ def compact_summary(
         lines.append(
             f"Cheapest: {best['currency']} {best['price']:,.0f} | "
             f"{best['date']} -> {best['return_date'] or 'one-way'} | "
-            f"{best['airline']} {best['outbound_flights']}"
+            f"{airline_label(str(best['airline']))} {best['outbound_flights']}"
         )
     return "\n".join(lines)
 

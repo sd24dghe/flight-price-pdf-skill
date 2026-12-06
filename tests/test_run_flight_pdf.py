@@ -33,6 +33,9 @@ class RunFlightPdfTest(unittest.TestCase):
         html = rfp.build_html(meta_for(["HKG"]), rows)
         self.assertIn("TOP 10", html)
         self.assertIn(f'¥{min(r["price"] for r in rows):.0f}', html)
+        self.assertIn("本次结果航司简介", html)
+        self.assertIn("行程舒适度", html)
+        self.assertNotIn("(EY)", html)
 
     def test_flat_layout_from_real_scan(self) -> None:
         sample = ROOT / "examples" / "flat-scan-sample.json"
@@ -45,6 +48,7 @@ class RunFlightPdfTest(unittest.TestCase):
         html = rfp.build_html(meta_for(["HKG"]), rows)
         self.assertIn("UO622", html)
         self.assertIn("直飞", html)
+        self.assertIn("香港快运航空 UO", html)
 
     def test_multi_origin_best_and_champ(self) -> None:
         flat = ROOT / "examples" / "flat-scan-sample.json"
@@ -72,6 +76,17 @@ class RunFlightPdfTest(unittest.TestCase):
         self.assertEqual(pairs, [("2026-03-02", "2026-03-09")])
         self.assertEqual(stats["timeout"], 1)
         self.assertEqual(len(rows), 1)
+
+    def test_comfort_rating_uses_stops_and_duration(self) -> None:
+        self.assertEqual(rfp.comfort_label({"stops": 0, "dur": 200}), "●●●●● 舒适")
+        self.assertEqual(rfp.comfort_label({"stops": 0, "dur": 500}), "●●●●○ 较舒适")
+        self.assertEqual(rfp.comfort_label({"stops": 1, "dur": 600}), "●●●○○ 一般")
+        self.assertEqual(rfp.comfort_label({"stops": 1, "dur": 900}), "●●○○○ 较累")
+        self.assertEqual(rfp.comfort_label({"stops": 2, "dur": 900}), "●○○○○ 紧凑")
+
+    def test_agent_summary_is_capped(self) -> None:
+        self.assertEqual(len(rfp.clip("x" * 600)), 480)
+        self.assertTrue(rfp.clip("x" * 600).endswith("..."))
 
 
 if __name__ == "__main__":

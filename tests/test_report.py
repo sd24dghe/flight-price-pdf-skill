@@ -35,6 +35,8 @@ class FlightReportTest(unittest.TestCase):
         self.assertEqual(rows[0]["price"], 4160.0)
         self.assertIn("直飞", flight_report.build_pdf_advice(rows))
         self.assertEqual(rows[0]["price_basis"], "含税总价")
+        self.assertEqual(rows[0]["airline"], "EY")
+        self.assertIn("●", rows[0]["comfort"])
 
     @unittest.skipUnless(ALL_DEPS, "reportlab/openpyxl/python-docx/pypdf not installed")
     def test_sample_generates_all_formats(self) -> None:
@@ -86,6 +88,8 @@ class FlightReportTest(unittest.TestCase):
             self.assertIn("仅比价、不出票", text)
             self.assertIn("含税总价", text)
             self.assertIn("第 3 名是直飞", text)
+            self.assertIn("阿提哈德航空 EY", text)
+            self.assertIn("航司简介", text)
 
 
 if __name__ == "__main__":

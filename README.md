@@ -8,6 +8,7 @@
 
 - `flight-price` CLI 驱动 Playwright 无头 Chromium
 - **v0.4 新增 `run_flight_pdf.py` 端到端一键脚本**：多出发地 × 日期窗口一次跑完（扫描 → 超时自动重试一次 → 汇总 → 中文 HTML → PDF），终端只打印不超过 3 行摘要；PDF 走 Playwright 渲染，**不需要 reportlab**，Python 3.9 即可运行
+- **v0.5 报告增强**：航司中文全名、静态航司简介、行程舒适度标签（依据经停次数与去程时长，不代表座椅/舱位评级）
 - Agent 协作协议：长扫描以后台任务启动后立即结束回合，脚本完成后自动产出 PDF，全程零原始 JSON 回传
 - 默认生成 PDF；`flight_report.py` 可选生成 XLSX 或 DOCX
 - 支持任意出发地/目的地、单程/往返、多日期、指定日期对、航司和转机筛选
@@ -29,7 +30,8 @@ flight-price/
 │   └── request-mapping.md
 ├── assets/sample-report.pdf
 └── scripts/
-    ├── run_flight_pdf.py     # v0.4 端到端：扫描+重试+汇总+PDF，一条命令
+    ├── airline_profiles.py  # 航司中文名、简介与舒适度静态数据
+    ├── run_flight_pdf.py     # v0.5 端到端：扫描+重试+汇总+PDF，一条命令
     ├── run_flight_query.py
     ├── flight_report.py
     └── diagnose_trip.py
@@ -61,7 +63,7 @@ unzip flight-price-pdf-skill.zip -d "${CODEX_HOME:-$HOME/.codex}/skills"
 
 ## 使用
 
-### v0.4 端到端一条命令（多机场 / 日期窗口比价，推荐）
+### v0.5 端到端一条命令（多机场 / 日期窗口比价，推荐）
 
 ```bash
 python3 "$HOME/.codex/skills/flight-price/scripts/run_flight_pdf.py" HKG,SZX,CAN,MFM HND \
@@ -137,7 +139,7 @@ python3 "$HOME/.codex/skills/flight-price/scripts/run_flight_query.py" HKG MXP \
 ## 依赖
 
 - `flight-price` CLI（安装后通常在 `~/.local/bin`，脚本会自动定位）
-- `run_flight_pdf.py`（v0.4 端到端路径）：Python 3.9+；PDF 由 `flight-price` 自带的 Playwright 渲染，**不依赖 reportlab / python-docx / openpyxl**
+- `run_flight_pdf.py`（v0.5 端到端路径）：Python 3.9+；PDF 由 `flight-price` 自带的 Playwright 渲染，**不依赖 reportlab / python-docx / openpyxl**
 - `run_flight_query.py` + `flight_report.py`（旧路径与 DOCX/XLSX）：Python 3.11+、`reportlab`、`python-docx`、`openpyxl`
 - `pypdf`（仅运行完整测试时需要；缺失时相关用例自动跳过）
 

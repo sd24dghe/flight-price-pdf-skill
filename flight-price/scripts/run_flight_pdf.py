@@ -26,14 +26,20 @@ from datetime import date, datetime, timedelta
 from pathlib import Path
 from typing import Any
 
+from airline_profiles import (
+    airline_label,
+    airline_profile,
+    comfort_label,
+    comfort_short,
+    profile_codes,
+)
+
 EXIT_OK, EXIT_ARGS, EXIT_NO_DATA, EXIT_RENDER = 0, 2, 4, 3
 PENGD = {"HKG": "中国香港", "SZX": "深圳", "CAN": "广州", "MFM": "中国澳门", "TYO": "东京",
          "NRT": "东京成田", "HND": "东京羽田", "PEK": "北京首都", "PVG": "上海浦东",
-         "SHA": "上海虹桥", "BJS": "北京", "MXP": "米兰", "HGH": "杭州"}
-AIR_CN = {"UO": "HK Express", "NH": "全日空", "CX": "国泰", "JL": "日航", "MU": "东航",
-          "MF": "厦航", "9C": "春秋", "CA": "国航", "CZ": "南航", "BR": "长荣",
-          "TR": "酷航", "VJ": "越捷", "ZE": "易斯达", "LJ": "真航空", "7C": "济州",
-          "KE": "大韩", "OZ": "韩亚", "TG": "泰航", "SQ": "新航", "PR": "菲航"}
+         "SHA": "上海虹桥", "BJS": "北京", "MXP": "米兰", "HGH": "杭州",
+         "ZUH": "珠海", "XMN": "厦门", "FOC": "福州", "CTU": "成都", "TFU": "成都天府",
+         "CKG": "重庆", "WUH": "武汉", "NKG": "南京", "XIY": "西安", "KMG": "昆明"}
 
 
 def esc(x: Any) -> str:
@@ -44,16 +50,16 @@ def cname(code: str) -> str:
     return PENGD.get(code, code)
 
 
-def air_label(code: str) -> str:
-    return f"{AIR_CN.get(code, code)} ({code})" if code else "—"
-
-
 def dur_txt(mins: int) -> str:
     return f"{mins // 60}h{mins % 60:02d}m" if mins else "—"
 
 
 def dshort(s: str | None) -> str:
     return s[5:].replace("-", "/") if s else "—"
+
+
+def clip(text: str, limit: int = 480) -> str:
+    return text if len(text) <= limit else text[: limit - 3] + "..."
 
 
 def find_cli() -> str | None:
@@ -135,8 +141,9 @@ def build_html(meta: dict, rows: list[dict]) -> str:
         return (f'<div class="card{" win" if win else ""}"><div class="o">'
                 f'{esc(cname(oc))} {oc}{" ★最便宜" if win else ""}</div>'
                 f'<div class="p">¥{r["price"]:.0f}<span class="c"> {esc(r["cur"])} 往返总价</span></div>'
-                f'{esc(air_label(r["air"]))} {esc(r["fn"])} {way}<br>'
-                f'{dshort(r["dep"])} 去 · {dshort(r["ret"])} 回</div>')
+                f'{esc(airline_label(r["air"]))} {esc(r["fn"])} {way}<br>'
+                f'{dshort(r["dep"])} 去 · {dshort(r["ret"])} 回'
+                f'<div class="cf">{comfort_label(r)}</div></div>')
 
     # date curve for the champion origin
     by_date: dict[str, dict] = {}
@@ -150,28 +157,52 @@ def build_html(meta: dict, rows: list[dict]) -> str:
     def drow(r: dict) -> str:
         star = (' <span class="tag">最低</span>' if r["price"] == lo
                 else (" <span class='tag2'>低</span>" if r["price"] <= lo * 1.06 else ""))
-        air = esc(air_label(r["air"])) if not airline_set else esc(air_label(r["air"]))
+        air = esc(airline_label(r["air"]))
         return (f'<tr><td>{dshort(r["dep"])}' + (f" → {dshort(r['ret'])}" if r["ret"] else "") +
                 f'</td><td>¥{r["price"]:.0f}{star}</td><td>{air}</td>'
-                f'<td>{"直飞" if r["direct"] else "中转"}</td></tr>')
+                f'<td>{"直飞" if r["direct"] else "中转"}</td>'
+                f'<td>{comfort_short(r)}</td></tr>')
 
     half = (len(curve) + 1) // 2
-    two = (f'<div class="two"><table><tr><th>日期</th><th>往返价</th><th>航司</th><th>停站</th></tr>'
+    two = (f'<div class="two"><table><tr><th>日期</th><th>往返价</th><th>航司</th><th>停站</th><th>舒适度</th></tr>'
            f'{"".join(drow(r) for r in curve[:half])}</table>'
-           f'<table><tr><th>日期</th><th>往返价</th><th>航司</th><th>停站</th></tr>'
+           f'<table><tr><th>日期</th><th>往返价</th><th>航司</th><th>停站</th><th>舒适度</th></tr>'
            f'{"".join(drow(r) for r in curve[half:])}</table></div>') if curve else ""
 
     top = sorted(rows, key=lambda r: r["price"])[:10]
     top_rows = "".join(
         f'<tr><td>{i + 1}</td><td>{esc(cname(r["org"]))} {r["org"]}</td>'
-        f'<td>¥{r["price"]:.0f}</td><td>{esc(r["fn"])}</td><td>{esc(air_label(r["air"]))}</td>'
+        f'<td>¥{r["price"]:.0f}</td><td>{esc(r["fn"])}</td><td>{esc(airline_label(r["air"]))}</td>'
         f'<td>{dshort(r["dep"])}{(" → " + dshort(r["ret"])) if r["ret"] else ""}</td>'
-        f'<td>{"直飞" if r["direct"] else "中转" + str(r["stops"]) + "次"}</td><td>{dur_txt(r["dur"])}</td></tr>'
+        f'<td>{"直飞" if r["direct"] else "中转" + str(r["stops"]) + "次"}</td>'
+        f'<td>{dur_txt(r["dur"])}</td><td>{comfort_label(r)}</td></tr>'
         for i, r in enumerate(top))
 
     rule = ("单程" if meta["trip_type"] == "oneway"
             else f'{meta["stay"] + 1} 天往返（{meta["stay"]} 晚，第 {meta["stay"] + 1} 天回）')
     airl_txt = "、".join(meta["airlines"]) if airline_set else "不限"
+    profile_codes_for_top = profile_codes(top)
+    profile_rows = []
+    for code in profile_codes_for_top:
+        profile = airline_profile(code)
+        if not profile:
+            continue
+        profile_rows.append(
+            f'<tr><td><b>{esc(profile["name"])}</b> {code}</td>'
+            f'<td>{esc(profile["kind"])}</td><td>{esc(profile["hub"])}</td>'
+            f'<td>{esc(profile["alliance"])}</td><td>{esc(profile["note"])}</td></tr>'
+        )
+    profile_section = (
+        f'<h2>④ 本次结果航司简介</h2>'
+        f'<table><tr><th>航司</th><th>类型</th><th>主要枢纽</th><th>联盟</th><th>简介与行李提示</th></tr>'
+        f'{"".join(profile_rows)}</table>'
+        f'<div class="note">航司简介为固定背景资料；舒适度为行程结构提示（经停次数、去程总时长），不代表座椅、餐食或舱位服务评级。</div>'
+    ) if profile_rows else ""
+    stay_note = (
+        f"③ 返程日期 = 出发 + {meta['stay']} 晚（第 {meta['stay'] + 1} 天回）"
+        if meta["trip_type"] != "oneway"
+        else "③ 单程无返程约束"
+    )
 
     return f"""<!doctype html><html><head><meta charset="utf-8"><style>
 @page {{ size: A4; margin: 14mm 12mm; }}
@@ -188,8 +219,10 @@ th,td {{ border:1px solid #ddd; padding:3.5px 6px; text-align:left; }} th {{ bac
 .card.win {{ border:2px solid #e0a800; background:#fff8e1; }}
 .card .p {{ font-size:17px; font-weight:700; }} .card .o {{ font-size:11px; font-weight:600; }}
 .card .c {{ font-size:9px; color:#888; font-weight:400; }}
+.card .cf {{ color:#6a4b00; font-size:9.5px; margin-top:3px; }}
 .note {{ color:#777; font-size:9.5px; margin-top:3px; line-height:1.5; }}
-.two {{ display:flex; gap:14px; }} .two table {{ width:100%; }} td:last-child {{ white-space:nowrap; }}
+.two {{ display:flex; gap:14px; }} .two table {{ width:100%; font-size:9.5px; }}
+.two td {{ padding:2.5px 4px; }} td:last-child {{ white-space:nowrap; }}
 </style></head><body>
 <h1>{esc(meta["title"])}</h1>
 <div class="sub">查询时间 {meta["generated"]} · 数据源 Trip.com（flight-price CLI）· 金额={esc(cur)} 总价 · 1 成人 经济舱</div>
@@ -200,16 +233,18 @@ th,td {{ border:1px solid #ddd; padding:3.5px 6px; text-align:left; }} th {{ bac
 
 <h2>① 结论：哪个出发地便宜</h2>
 <div class="cards">{''.join(card(oc) for oc in per_org)}</div>
-<div class="note">{esc(meta.get("hint") or f"全场最低：{cname(champ_oc)} {champ_oc} ¥{bw['price']:.0f}（{air_label(bw['air'])} {bway}）。机票价格实时浮动，以下单页为准。")}</div>
+<div class="note">{esc(meta.get("hint") or f"全场最低：{cname(champ_oc)} {champ_oc} ¥{bw['price']:.0f}（{airline_label(bw['air'])} {bway}）。机票价格实时浮动，以下单页为准。")}</div>
 
 <h2>② {esc(cname(champ_oc))} {champ_oc} 出发 · 每个出发日最低价</h2>
 {two}
 
 <h2>③ 全窗口 TOP 10</h2>
-<table><tr><th>#</th><th>出发地</th><th>总价</th><th>去程航班</th><th>航司</th><th>日期</th><th>停站</th><th>去程时长</th></tr>
+<table><tr><th>#</th><th>出发地</th><th>总价</th><th>去程航班</th><th>航司</th><th>日期</th><th>停站</th><th>去程时长</th><th>行程舒适度</th></tr>
 {top_rows}</table>
 
-<div class="note" style="margin-top:10px">说明：① 价格为查询时刻 Trip.com 可订{esc("往返" if meta["trip_type"] != "oneway" else "单程")}总价（{esc(cur)}），实时浮动，下单前以出票页为准；② 低成本航司（如 UO/TR/VJ/9C）的低档票价托运行李额度通常需加购，具体看出票页；全服务航司一般含托运与餐食，仍以出票页为准；③ 返程日期 = 出发 + {meta["stay"]} 晚（第 {meta["stay"] + 1} 天回）；④ 本报告由 run_flight_pdf.py 自动生成，原始 JSON 已按需清理。</div>
+{profile_section}
+
+<div class="note" style="margin-top:10px">说明：① 价格为查询时刻 Trip.com 可订{esc("往返" if meta["trip_type"] != "oneway" else "单程")}总价（{esc(cur)}），实时浮动，下单前以出票页为准；② 低成本航司（如 UO/TR/VJ/9C）的低档票价托运行李额度通常需加购，具体看出票页；全服务航司一般含托运与餐食，仍以出票页为准；{stay_note}；④ 本报告由 run_flight_pdf.py 自动生成，原始 JSON 已按需清理。</div>
 </body></html>"""
 
 
@@ -386,10 +421,10 @@ def main() -> int:
         per_org.setdefault(r["org"], r)
     lines = [f"{oc} best ¥{r['price']:.0f} {r['air']} {r['fn']} {dshort(r['dep'])}~{dshort(r['ret'])}"
              f"{' 直飞' if r['direct'] else ' 中转'}" for oc, r in per_org.items()]
-    print(" | ".join(lines))
-    print(f"queries ok={stats['ok']} no_results={stats['no_results']}"
-          + (f" retried={retried} still_timeout={still_to}" if retried else "")
-          + f" | rows={len(rows)} | {html}")
+    print(clip(" | ".join(lines)))
+    print(clip(f"queries ok={stats['ok']} no_results={stats['no_results']}"
+               + (f" retried={retried} still_timeout={still_to}" if retried else "")
+               + f" | rows={len(rows)} | {html}"))
     if a.keep_json:
         merged = []
         for p in sorted(work.glob("*.json")):

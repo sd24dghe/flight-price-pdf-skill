@@ -8,6 +8,7 @@ A local Codex skill for querying live Trip.com flight prices for any origin and 
 
 - Uses the `flight-price` CLI with headless Chromium through Playwright
 - **v0.4: new `run_flight_pdf.py` end-to-end script** — multi-origin × date-window in one command (scan → one automatic timeout retry → summary → Chinese HTML → PDF via Playwright, **no reportlab needed**, runs on Python 3.9+); prints ≤3 summary lines
+- **v0.5: Chinese airline names, concise airline profiles, and structural comfort ratings** (based only on stops and outbound duration, not seat/cabin ratings)
 - Agent protocol: launch long scans as a background job and end the turn; the script finishes the PDF on its own with zero raw-JSON round-trips
 - The CLI and the rendering interpreter are auto-resolved via `PATH`, `~/.local/bin`, and `~/.flight-price-skill/.venv`
 - Generates PDF by default; XLSX and DOCX stay optional through `flight_report.py`
@@ -30,7 +31,8 @@ flight-price/
 │   └── request-mapping.md
 ├── assets/sample-report.pdf
 └── scripts/
-    ├── run_flight_pdf.py     # v0.4 end-to-end: scan + retry + summary + PDF
+    ├── airline_profiles.py  # static Chinese names, profiles, and comfort rules
+    ├── run_flight_pdf.py     # v0.5 end-to-end: scan + retry + summary + PDF
     ├── run_flight_query.py
     ├── flight_report.py
     └── diagnose_trip.py
@@ -62,7 +64,7 @@ Or clone the repository and run:
 
 ## Usage
 
-### v0.4 end-to-end one-liner (multi-airport / date-window comparison, recommended)
+### v0.5 end-to-end one-liner (multi-airport / date-window comparison, recommended)
 
 ```bash
 python3 "$HOME/.codex/skills/flight-price/scripts/run_flight_pdf.py" HKG,SZX,CAN,MFM HND \
@@ -128,7 +130,7 @@ Examples:
 ## Dependencies
 
 - `flight-price` CLI (installed to `~/.local/bin` by default; the scripts resolve it automatically)
-- `run_flight_pdf.py` (v0.4 end-to-end path): Python 3.9+ only; the PDF is rendered by the Playwright runtime bundled with `flight-price`, **no reportlab / python-docx / openpyxl required**
+- `run_flight_pdf.py` (v0.5 end-to-end path): Python 3.9+ only; the PDF is rendered by the Playwright runtime bundled with `flight-price`, **no reportlab / python-docx / openpyxl required**
 - `run_flight_query.py` + `flight_report.py` (legacy path, DOCX/XLSX): Python 3.11+, `reportlab`, `python-docx`, `openpyxl`
 - `pypdf` (full test suite only; affected tests auto-skip when missing)
 
